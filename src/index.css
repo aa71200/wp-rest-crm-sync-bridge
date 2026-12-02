@@ -1,0 +1,60 @@
+#wprb-admin {
+	max-inline-size: 72rem;
+	margin-block-start: 1rem;
+}
+
+#wprb-admin .wprb-panel {
+	background: #fff;
+	border: 1px solid #dcdcde;
+}
+
+#wprb-admin .components-tab-panel__tabs {
+	border-block-end: 1px solid #dcdcde;
+	flex-wrap: wrap;
+}
+
+#wprb-admin .wprb-section {
+	padding: 1.5rem;
+}
+
+#wprb-admin .wprb-settings {
+	max-inline-size: 45rem;
+}
+
+#wprb-admin fieldset {
+	border: 0;
+	margin: 0;
+	padding: 0;
+}
+
+#wprb-admin .wprb-filters,
+#wprb-admin .wprb-pagination {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+#wprb-admin .wprb-filters .components-base-control {
+	min-inline-size: 11rem;
+}
+
+#wprb-admin .wprb-pagination {
+	margin-block-start: 1rem;
+}
+
+#wprb-admin .wprb-table-frame {
+	overflow-x: auto;
+}
+
+#wprb-admin .widefat {
+	min-inline-size: 39rem;
+}
+
+#wprb-admin .widefat code {
+	overflow-wrap: anywhere;
+}
+
+#wprb-admin .components-notice {
+	margin: 0 0 1rem;
+}

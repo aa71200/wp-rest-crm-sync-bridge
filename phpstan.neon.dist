@@ -1,0 +1,13 @@
+includes:
+    - vendor/szepeviktor/phpstan-wordpress/extension.neon
+parameters:
+    level: 6
+    phpVersion: 80000
+    paths:
+        - includes
+        - wp-rest-crm-sync-bridge.php
+        - uninstall.php
+    dynamicConstantNames:
+        WPRB_WEBHOOK_SECRET: string
+        WPRB_CRM_ENDPOINT: string
+        WPRB_CRM_API_KEY: string

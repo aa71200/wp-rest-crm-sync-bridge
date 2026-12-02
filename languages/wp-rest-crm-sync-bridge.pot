@@ -1,0 +1,379 @@
+# Copyright (C) 2026 Amirhossein · CodexaWP
+# This file is distributed under the GPL-2.0-or-later.
+msgid ""
+msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"POT-Creation-Date: 2026-12-02T18:46:44+01:00\n"
+"Project-Id-Version: WP REST CRM Sync Bridge 1.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/aa71200/wp-rest-crm-sync-bridge/issues\n"
+"X-Domain: wp-rest-crm-sync-bridge\n"
+"X-Generator: WP-CLI 3.0.1\n"
+
+#. Plugin Name of the plugin
+#: wp-rest-crm-sync-bridge.php:3
+msgid "WP REST CRM Sync Bridge"
+msgstr ""
+
+#. Description of the plugin
+#: wp-rest-crm-sync-bridge.php:4
+msgid "Signed CRM contact webhooks, outbound user sync, and a WordPress admin event log."
+msgstr ""
+
+#. Author of the plugin
+#: wp-rest-crm-sync-bridge.php:6
+msgid "Amirhossein · CodexaWP"
+msgstr ""
+
+#: includes/class-admin-controller.php:165
+msgid "Send the settings as a JSON object."
+msgstr ""
+
+#: includes/class-admin-page.php:31
+#: includes/class-admin-page.php:32
+#: includes/class-admin-page.php:56
+msgid "CRM Sync Bridge"
+msgstr ""
+
+#: includes/class-admin-page.php:58
+msgid "The admin build is missing. Install the plugin ZIP or build the source with npm run build."
+msgstr ""
+
+#: includes/class-auth-verifier.php:23
+msgid "You do not have permission to manage CRM sync."
+msgstr ""
+
+#: includes/class-auth-verifier.php:31
+msgid "The webhook body exceeds the size limit."
+msgstr ""
+
+#: includes/class-auth-verifier.php:36
+msgid "Webhook signing is unavailable."
+msgstr ""
+
+#: includes/class-auth-verifier.php:43
+msgid "Missing or malformed webhook authentication headers."
+msgstr ""
+
+#: includes/class-auth-verifier.php:49
+msgid "Webhook timestamp is outside the allowed replay window."
+msgstr ""
+
+#: includes/class-auth-verifier.php:52
+#: includes/class-rest-controller.php:75
+msgid "Webhook signature verification failed."
+msgstr ""
+
+#: includes/class-contact-sync.php:75
+msgid "The WordPress contact could not be updated."
+msgstr ""
+
+#: includes/class-contact-sync.php:120
+msgid "Only failed outbound attempts can be retried."
+msgstr ""
+
+#: includes/class-contact-sync.php:124
+msgid "The contact or destination changed. Start a new manual sync."
+msgstr ""
+
+#: includes/class-contact-sync.php:134
+msgid "The requested WordPress user does not exist."
+msgstr ""
+
+#: includes/class-contact-sync.php:148
+msgid "The contact could not be encoded."
+msgstr ""
+
+#: includes/class-crm-client.php:28
+msgid "Configure the CRM endpoint before sending contacts."
+msgstr ""
+
+#: includes/class-crm-client.php:40
+msgid "The CRM needs a direct cURL connection with TLS support."
+msgstr ""
+
+#: includes/class-crm-client.php:51
+msgid "The configured CRM bearer token is invalid."
+msgstr ""
+
+#: includes/class-crm-client.php:109
+msgid "The CRM request could not be completed."
+msgstr ""
+
+#: includes/class-crm-client.php:113
+msgid "The CRM did not accept the request."
+msgstr ""
+
+#: includes/class-endpoint-policy.php:89
+msgid "The CRM destination did not pass the outbound security checks."
+msgstr ""
+
+#: includes/class-event-store.php:74
+msgid "The sync event no longer exists."
+msgstr ""
+
+#: includes/class-event-store.php:99
+msgid "The event changed. Refresh the log before retrying."
+msgstr ""
+
+#: includes/class-event-store.php:180
+msgid "The attempt was interrupted before completion."
+msgstr ""
+
+#: includes/class-event-store.php:200
+msgid "The sync event store is unavailable."
+msgstr ""
+
+#: includes/class-plugin.php:50
+msgid "CRM Sync Bridge supports single-site WordPress installations."
+msgstr ""
+
+#: includes/class-plugin.php:53
+msgid "CRM Sync Bridge could not prepare its event table."
+msgstr ""
+
+#: includes/class-plugin.php:59
+msgid "CRM Sync Bridge is paused on this Multisite installation."
+msgstr ""
+
+#: includes/class-rest-controller.php:83
+msgid "A JSON webhook body is required."
+msgstr ""
+
+#: includes/class-rest-controller.php:88
+msgid "The webhook must contain a JSON object."
+msgstr ""
+
+#: includes/class-rest-controller.php:152
+msgid "A required field is missing or invalid."
+msgstr ""
+
+#: includes/class-settings.php:199
+msgid "The settings could not be saved."
+msgstr ""
+
+#: includes/class-settings.php:211
+msgid "Check the indicated connection or security setting."
+msgstr ""
+
+#: src/app.js:10
+msgid "Sync Log & Queue"
+msgstr ""
+
+#: src/app.js:11
+msgid "Manual User Sync"
+msgstr ""
+
+#: src/app.js:12
+msgid "Connection & Security"
+msgstr ""
+
+#: src/event-log.js:8
+msgid "Inbound"
+msgstr ""
+
+#: src/event-log.js:9
+msgid "Outbound"
+msgstr ""
+
+#: src/event-log.js:12
+msgid "Processed"
+msgstr ""
+
+#: src/event-log.js:13
+msgid "Failed"
+msgstr ""
+
+#: src/event-log.js:14
+msgid "Retrying"
+msgstr ""
+
+#: src/event-log.js:19
+msgid "All"
+msgstr ""
+
+#: src/event-log.js:44
+msgid "Could not load events."
+msgstr ""
+
+#: src/event-log.js:60
+msgid "The contact was sent."
+msgstr ""
+
+#: src/event-log.js:62
+msgid "The retry failed."
+msgstr ""
+
+#: src/event-log.js:79
+msgid "Direction"
+msgstr ""
+
+#: src/event-log.js:81
+#: src/event-log.js:99
+msgid "Status"
+msgstr ""
+
+#: src/event-log.js:84
+msgid "Refresh"
+msgstr ""
+
+#: src/event-log.js:92
+msgid "No events match these filters."
+msgstr ""
+
+#: src/event-log.js:96
+msgid "CRM sync events"
+msgstr ""
+
+#: src/event-log.js:98
+msgid "Event and source"
+msgstr ""
+
+#: src/event-log.js:100
+msgid "User"
+msgstr ""
+
+#: src/event-log.js:101
+msgid "Attempts / HTTP"
+msgstr ""
+
+#: src/event-log.js:102
+msgid "Updated (UTC)"
+msgstr ""
+
+#: src/event-log.js:103
+msgid "Action"
+msgstr ""
+
+#: src/event-log.js:117
+msgid "Retry"
+msgstr ""
+
+#: src/event-log.js:126
+msgid "Event pages"
+msgstr ""
+
+#: src/event-log.js:129
+msgid "Previous"
+msgstr ""
+
+#. translators: 1: Current page. 2: Total pages.
+#: src/event-log.js:133
+#, js-format
+msgid "Page %1$d of %2$d"
+msgstr ""
+
+#: src/event-log.js:137
+msgid "Next"
+msgstr ""
+
+#: src/settings.js:29
+msgid "Could not load settings."
+msgstr ""
+
+#: src/settings.js:60
+msgid "Settings saved."
+msgstr ""
+
+#: src/settings.js:62
+msgid "Could not save settings."
+msgstr ""
+
+#: src/settings.js:71
+msgid "Configured. Leave empty to keep the current value."
+msgstr ""
+
+#: src/settings.js:72
+msgid "A value has not been configured."
+msgstr ""
+
+#: src/settings.js:73
+#: src/settings.js:93
+msgid "Managed in wp-config.php."
+msgstr ""
+
+#: src/settings.js:84
+msgid "Reload settings"
+msgstr ""
+
+#: src/settings.js:88
+msgid "The previous endpoint must be replaced with an HTTPS URL on port 443."
+msgstr ""
+
+#: src/settings.js:91
+msgid "CRM endpoint URL"
+msgstr ""
+
+#: src/settings.js:94
+msgid "Allowed outbound hostnames"
+msgstr ""
+
+#: src/settings.js:95
+msgid "Use exact hostnames, one per line."
+msgstr ""
+
+#: src/settings.js:97
+msgid "New webhook secret"
+msgstr ""
+
+#: src/settings.js:98
+msgid "New CRM API token"
+msgstr ""
+
+#: src/settings.js:100
+msgid "Replay window (seconds)"
+msgstr ""
+
+#: src/settings.js:103
+msgid "Log retention (days)"
+msgstr ""
+
+#: src/settings.js:107
+msgid "Delete the event table on uninstall"
+msgstr ""
+
+#: src/settings.js:109
+msgid "Save settings"
+msgstr ""
+
+#: src/user-sync.js:36
+msgid "Could not search users."
+msgstr ""
+
+#. translators: %d: CRM HTTP status code.
+#: src/user-sync.js:50
+#, js-format
+msgid "Contact sent. The CRM returned HTTP %d."
+msgstr ""
+
+#: src/user-sync.js:53
+msgid "Could not send this contact."
+msgstr ""
+
+#: src/user-sync.js:65
+msgid "Find a WordPress user"
+msgstr ""
+
+#: src/user-sync.js:68
+msgid "Search users"
+msgstr ""
+
+#: src/user-sync.js:71
+msgid "No matching users found."
+msgstr ""
+
+#: src/user-sync.js:73
+msgid "User to sync"
+msgstr ""
+
+#: src/user-sync.js:75
+msgid "Select a user"
+msgstr ""
+
+#: src/user-sync.js:79
+msgid "Sync selected user"
+msgstr ""

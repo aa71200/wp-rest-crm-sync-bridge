@@ -1,6 +1,6 @@
 <?php
 /**
- * Outbound HTTP client for pushing sanitized WordPress contact payloads to an external CRM.
+ * Send contact changes through the WordPress HTTP API.
  *
  * @package CodexaWP\RestCrmBridge
  */
@@ -9,43 +9,35 @@ declare(strict_types=1);
 
 namespace CodexaWP\RestCrmBridge;
 
+use CurlHandle;
+use RuntimeException;
 use WP_Error;
+use WP_HTTP_Proxy;
+use WpOrg\Requests\Transport\Curl;
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
-
-/**
- * Client for sending contact payloads to the external CRM API.
- */
 final class CRM_Client {
 
-	/**
-	 * Push a contact payload to the configured external CRM endpoint.
-	 *
-	 * @param array<string, mixed> $payload         Sanitized contact payload.
-	 * @param string               $idempotency_key Unique request key for safe retries.
-	 * @return array<string, mixed>|WP_Error
-	 */
-	public function push_contact( array $payload, string $idempotency_key ) {
-		$endpoint = $this->get_endpoint_url();
-		$api_key  = $this->get_api_key();
+	private Endpoint_Policy $policy;
 
+	public function __construct( Endpoint_Policy $policy ) {
+		$this->policy = $policy;
+	}
+
+	public function push_contact( string $body, string $endpoint, string $idempotency_key ): int|WP_Error {
 		if ( '' === $endpoint ) {
-			return new WP_Error(
-				'wprb_endpoint_unconfigured',
-				__( 'External CRM endpoint URL is not configured.', 'wp-rest-crm-sync-bridge' ),
-				array( 'status' => 500 )
-			);
+			return self::error( 'wprb_endpoint_unconfigured', __( 'Configure the CRM endpoint before sending contacts.', 'wp-rest-crm-sync-bridge' ), 503 );
 		}
 
-		$encoded_body = wp_json_encode( $payload );
-		if ( false === $encoded_body ) {
-			return new WP_Error(
-				'wprb_encode_failed',
-				__( 'Failed to encode CRM payload as JSON.', 'wp-rest-crm-sync-bridge' ),
-				array( 'status' => 500 )
-			);
+		$target = $this->policy->approve( $endpoint, Settings::hosts() );
+		if ( is_wp_error( $target ) ) {
+			return self::error( (string) $target->get_error_code(), $target->get_error_message(), 400 );
+		}
+
+		$proxy = new WP_HTTP_Proxy();
+		if ( ! function_exists( 'curl_init' ) || ! defined( 'CURLOPT_RESOLVE' )
+			|| ! Curl::test( array( 'ssl' => true ) )
+			|| ( $proxy->is_enabled() && $proxy->send_through_proxy( $target['url'] ) ) ) {
+			return self::error( 'wprb_transport_unavailable', __( 'The CRM needs a direct cURL connection with TLS support.', 'wp-rest-crm-sync-bridge' ), 503 );
 		}
 
 		$headers = array(
@@ -53,73 +45,84 @@ final class CRM_Client {
 			'Accept'          => 'application/json',
 			'Idempotency-Key' => $idempotency_key,
 		);
-
+		$api_key = Settings::value( 'api_token' );
 		if ( '' !== $api_key ) {
+			if ( preg_match( '/[\x00-\x20\x7f]/', $api_key ) ) {
+				return self::error( 'wprb_token_invalid', __( 'The configured CRM bearer token is invalid.', 'wp-rest-crm-sync-bridge' ), 503 );
+			}
 			$headers['Authorization'] = 'Bearer ' . $api_key;
 		}
 
-		$response = wp_remote_post(
-			$endpoint,
-			array(
-				'timeout'     => 10,
-				'redirection' => 2,
-				'headers'     => $headers,
-				'body'        => $encoded_body,
-			)
-		);
+		$marker    = wp_generate_uuid4();
+		$transport = static function ( string $url, array $request_headers, mixed $data, string $method, array &$options ) use ( $target, $idempotency_key ): void {
+			$key = array_change_key_case( $request_headers )['idempotency-key'] ?? '';
+			if ( $target['url'] === $url && 'POST' === $method && $idempotency_key === $key ) {
+				$options['transport'] = Curl::class;
+			}
+		};
 
-		if ( is_wp_error( $response ) ) {
-			return new WP_Error(
-				'wprb_remote_error',
-				$response->get_error_message(),
-				array( 'status' => 502 )
-			);
-		}
-
-		$status_code = (int) wp_remote_retrieve_response_code( $response );
-		$raw_body    = (string) wp_remote_retrieve_body( $response );
-
-		if ( $status_code < 200 || $status_code >= 300 ) {
-			return new WP_Error(
-				'wprb_crm_rejected',
-				sprintf(
-					/* translators: %d: HTTP status code */
-					__( 'CRM endpoint returned HTTP %d.', 'wp-rest-crm-sync-bridge' ),
-					$status_code
-				),
+		$pin = static function ( CurlHandle $handle, array $args, string $url ) use ( $target, $marker ): void {
+			$request_marker = $args['wprb_request_marker'] ?? null;
+			if ( $marker !== $request_marker ) {
+				return;
+			}
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- Pin the WordPress-selected cURL connection to the verified address.
+			if ( $target['url'] !== $url || ! curl_setopt_array(
+				$handle,
 				array(
-					'status'        => 502,
-					'upstream_code' => $status_code,
+					CURLOPT_RESOLVE        => array( $target['host'] . ':443:' . $target['ip'] ),
+					CURLOPT_PROXY          => '',
+					CURLOPT_NOPROXY        => '*',
+					CURLOPT_FOLLOWLOCATION => false,
+					CURLOPT_SSL_VERIFYPEER => true,
+					CURLOPT_SSL_VERIFYHOST => 2,
+				)
+			) ) {
+				throw new RuntimeException( 'CRM transport security options could not be applied.' );
+			}
+		};
+
+		// A second DNS lookup must never select the address used for the actual connection.
+		add_action( 'requests-requests.before_request', $transport, PHP_INT_MAX, 5 ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
+		add_action( 'http_api_curl', $pin, PHP_INT_MAX, 3 );
+		try {
+			$response = wp_safe_remote_post(
+				$target['url'],
+				array(
+					'timeout'             => 10,
+					'redirection'         => 0,
+					'sslverify'           => true,
+					'limit_response_size' => 16384,
+					'headers'             => $headers,
+					'body'                => $body,
+					'wprb_request_marker' => $marker,
 				)
 			);
+		} catch ( RuntimeException | \ValueError $error ) {
+			$response = new WP_Error( 'wprb_transport_failure' );
+		} finally {
+			remove_action( 'http_api_curl', $pin, PHP_INT_MAX );
+			remove_action( 'requests-requests.before_request', $transport, PHP_INT_MAX ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
 		}
 
-		return array(
-			'upstream_code'   => $status_code,
-			'idempotency_key' => $idempotency_key,
-			'response'        => json_decode( $raw_body, true ),
+		if ( is_wp_error( $response ) ) {
+			return self::error( 'wprb_remote_error', __( 'The CRM request could not be completed.', 'wp-rest-crm-sync-bridge' ), 502 );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		if ( $status < 200 || $status >= 300 ) {
+			return self::error( 'wprb_crm_rejected', __( 'The CRM did not accept the request.', 'wp-rest-crm-sync-bridge' ), 502, $status > 0 ? $status : null );
+		}
+		return $status;
+	}
+
+	private static function error( string $code, string $message, int $status, ?int $upstream = null ): WP_Error {
+		return new WP_Error(
+			$code,
+			$message,
+			array(
+				'status'        => $status,
+				'upstream_code' => $upstream,
+			)
 		);
-	}
-
-	/**
-	 * Retrieve configured CRM endpoint URL.
-	 */
-	private function get_endpoint_url(): string {
-		if ( defined( 'WPRB_CRM_ENDPOINT' ) && is_string( WPRB_CRM_ENDPOINT ) ) {
-			return esc_url_raw( trim( WPRB_CRM_ENDPOINT ) );
-		}
-
-		return esc_url_raw( trim( (string) get_option( 'wprb_crm_endpoint', '' ) ) );
-	}
-
-	/**
-	 * Retrieve configured CRM bearer token.
-	 */
-	private function get_api_key(): string {
-		if ( defined( 'WPRB_CRM_API_KEY' ) && is_string( WPRB_CRM_API_KEY ) ) {
-			return trim( WPRB_CRM_API_KEY );
-		}
-
-		return trim( (string) get_option( 'wprb_crm_api_key', '' ) );
 	}
 }

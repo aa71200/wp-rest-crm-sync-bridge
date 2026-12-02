@@ -1,42 +1,38 @@
 # WP REST CRM Sync Bridge
 
-[![Portfolio checks](https://github.com/aa71200/wp-rest-crm-sync-bridge/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/aa71200/wp-rest-crm-sync-bridge/actions/workflows/checks.yml)
+Map signed CRM contact events to existing WordPress users and send WordPress contacts back to the CRM. Administrators can inspect delivery history, retry a failed outbound event, and change connection settings under **Tools → CRM Sync Bridge**.
 
-WordPress REST API plugin demonstrating secure inbound CRM webhooks and admin-authenticated outbound user syncing with schema validation and idempotent retries.
+## Install or upgrade
 
-## What This Demonstrates
+Upload the installation ZIP and activate it on single-site WordPress 6.4+ with PHP 8.0+. Activation and version upgrades prepare an InnoDB table with the site's prefix. Open the Tools screen to configure the endpoint, approved hostnames and credentials.
 
-- **Strict `WP_REST_Controller` Design:** Registers versioned routes (`codexawp-crm/v1`) with explicit `args` schemas, enums, email validation, and sanitization callbacks.
-- **HMAC-SHA256 Webhook Security:** Verifies `X-WPRB-Signature` over `timestamp.raw_body` using `hash_equals` and enforces a 5-minute replay protection window (`X-WPRB-Timestamp`).
-- **Idempotent Event Processing:** Deduplicates repeated webhook deliveries by `event_id` via transients so retried CRM callbacks do not cause duplicate writes.
-- **Safe Outbound Sync:** Uses `wp_remote_post` with explicit timeouts, deterministic `Idempotency-Key` headers, bearer authentication, and structured `WP_Error` handling.
+The upgrade imports the exact hostname of an existing eligible HTTPS endpoint into the allowlist. Existing `WPRB_CRM_ENDPOINT`, `WPRB_CRM_API_KEY` and `WPRB_WEBHOOK_SECRET` constants take precedence over WordPress options. Legacy option values remain readable. Edits in the Tools screen write credentials to a non-autoloaded option and expose only whether a value is configured and whether it is managed by a constant. Backups and database access must be protected because option credentials are stored as WordPress option values. A new webhook secret takes effect immediately.
 
-## Endpoints
+## REST endpoints
 
-- `POST /wp-json/codexawp-crm/v1/webhook/contact` — Signed inbound CRM contact update.
-- `POST /wp-json/codexawp-crm/v1/sync/user/{id}` — Admin-only (`manage_options`) outbound sync for a WordPress user.
+| Method and route | Use |
+| --- | --- |
+| `POST /codexawp-crm/v1/webhook/contact` | Signed JSON contact event |
+| `POST /codexawp-crm/v1/sync/user/{id}` | Send a WordPress user to the CRM |
+| `GET /crm-sync/v1/events` | List events using `direction`, `status`, `page` and `per_page` |
+| `POST /crm-sync/v1/events/{id}/retry` | Retry a failed outbound event by its log row ID |
+| `GET /crm-sync/v1/users?search=…` | Search existing WordPress users |
+| `GET /crm-sync/v1/settings` and `POST /crm-sync/v1/settings` | Read public configuration fields and save changes |
 
-## Configuration
+Routes are relative to the WordPress REST root. Administrator routes require `manage_options` and normal WordPress REST authentication. The webhook uses `X-WPRB-Timestamp` and a hexadecimal `X-WPRB-Signature` computed with HMAC-SHA256 over `timestamp.raw_body`. The signed JSON object contains `event_id`, `email` and `status`, with optional `tags`. Valid statuses are `lead`, `qualified`, `customer` and `inactive`. Use opaque event IDs. WordPress accepts the event with HTTP `202` when the email does not match an existing user.
 
-Define in `wp-config.php` (or store via options):
+## Security and delivery behavior
 
-```php
-define( 'WPRB_WEBHOOK_SECRET', 'replace-with-random-secret' );
-define( 'WPRB_CRM_ENDPOINT', 'https://crm.example.com/api/contacts' );
-define( 'WPRB_CRM_API_KEY', 'replace-with-crm-token' );
-```
+The webhook checks its signature over the original bytes before WordPress validates JSON. The replay window defaults to 300 seconds. An InnoDB unique key claims each event before contact data is updated. Duplicate webhook deliveries acknowledge the same ID without applying it again. For the first day after an upgrade, existing deduplication markers are respected while new claims are written to the ledger.
 
-## Automated Tests
+Outbound contact sync uses the original contact payload and `Idempotency-Key` contract. The client requires an exact allowed HTTPS hostname on port 443, rejects private or reserved DNS results, and pins a direct TLS-verified cURL connection to a validated public IPv4 address. Redirects are disabled. The `wprb_allow_crm_endpoint` filter can veto destinations. Proxy-only, IPv6-only and non-cURL egress configurations are outside the supported transport.
 
-Run the self-contained CLI verification suite (covers HMAC signatures, replay window protection, route schema validation, idempotent `event_id` deduplication, and outbound CRM sync headers):
+The log records event IDs, user IDs, destination hostnames, attempt counters, HTTP status and redacted outcomes. Failed outbound retries rebuild the payload and compare its fingerprint with the first attempt. Edits to the contact or destination require a new sync. Retry resends the original key and depends on the CRM honoring it when delivery is uncertain. A process interrupted between contact writes and completion can leave a partial update. The ledger prevents the same inbound event from being applied again.
 
-```bash
-php tests/check.php
-```
+Daily WordPress cron marks stale attempts failed and prunes terminal rows older than the configured retention period (30 days by default). Deduplication of freshly signed repeated IDs lasts while their rows are retained. Deactivation clears the schedule. Uninstall removes plugin options and the schedule, and drops the owned table when opted in. Existing CRM user meta is retained.
 
-## Staging Verification Steps
+## Build and test
 
-1. Activate the plugin and configure `WPRB_WEBHOOK_SECRET`.
-2. Send a signed `POST` request to `/wp-json/codexawp-crm/v1/webhook/contact` with `event_id`, `email`, `status`, and `tags` and verify HTTP `200` plus updated user meta.
-3. Replay the exact same payload and confirm `duplicate: true` is returned without re-writing meta.
-4. Alter the request body without recalculating `X-WPRB-Signature` and confirm HTTP `401` (`wprb_invalid_signature`).
+Use Node.js 22.19+ and Composer. Run `npm ci`, `npm run build` and `npm test -- --runInBand`. The installation ZIP includes the compiled admin entry point, stylesheet and generated `.asset.php` file. The source uses WordPress's own React packages at runtime.
+
+Run `composer install`, `composer lint` and `composer analyse`. For `composer test`, set `WPRB_TEST_CORE` to a WordPress release and `WPRB_TEST_SUITE` to its matching wordpress-develop `tests/phpunit` directory. Set `WPRB_TEST_DB` to an isolated database containing `tests` as a name segment. Configure the connection with `WPRB_TEST_DB_HOST`, `WPRB_TEST_DB_USER` and `WPRB_TEST_DB_PASSWORD`. The suite recreates the test tables and starts PHP subprocesses for the concurrent-delivery test.
