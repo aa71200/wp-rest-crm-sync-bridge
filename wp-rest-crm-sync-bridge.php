@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WP REST CRM Sync Bridge
  * Description: Signed CRM contact webhooks, outbound user sync, and a WordPress admin event log.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Author: Amirhossein · CodexaWP
  * Requires at least: 6.4
  * Requires PHP: 8.0
@@ -20,7 +20,7 @@ use CodexaWP\RestCrmBridge\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WPRB_VERSION', '1.1.0' );
+define( 'WPRB_VERSION', '1.2.0' );
 define( 'WPRB_PATH', plugin_dir_path( __FILE__ ) );
 
 require_once WPRB_PATH . 'includes/class-endpoint-policy.php';

@@ -100,7 +100,7 @@ final class Contact_Sync {
 		if ( is_wp_error( $request ) ) {
 			return $request;
 		}
-		$key   = 'wp-user-' . $user_id . '-' . md5( $request['body'] );
+		$key   = 'wp-user-' . $user_id . '-' . wp_generate_uuid4();
 		$claim = $this->events->claim( 'o:' . wp_generate_uuid4(), 'outbound', $user_id, $request['host'], $request['fingerprint'], $key );
 		if ( is_wp_error( $claim ) ) {
 			return $claim;
@@ -109,6 +109,21 @@ final class Contact_Sync {
 			return Event_Store::unavailable();
 		}
 		return $this->attempt( $claim['event'], $claim['event']['attempt_token'], $request['endpoint'], $request['body'] );
+	}
+
+	public function schedule_user_sync( int $user_id ): void {
+		if ( $user_id < 1 || ! Settings::auto_sync_enabled() ) {
+			return;
+		}
+		if ( false === wp_next_scheduled( Schema::ASYNC_SYNC_CRON, array( $user_id ) ) ) {
+			wp_schedule_single_event( time(), Schema::ASYNC_SYNC_CRON, array( $user_id ) );
+		}
+	}
+
+	public function run_scheduled_sync( int $user_id ): void {
+		if ( $user_id > 0 && Settings::auto_sync_enabled() ) {
+			$this->send( $user_id );
+		}
 	}
 
 	public function retry( int $id ): WP_REST_Response|WP_Error {

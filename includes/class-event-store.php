@@ -132,28 +132,14 @@ final class Event_Store {
 			return self::unavailable();
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$total = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE (%s = \'\' OR direction = %s) AND (%s = \'\' OR status = %s)', Schema::table(), $direction, $direction, $status, $status ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT * FROM %i WHERE (%s = \'\' OR direction = %s) AND (%s = \'\' OR status = %s) ORDER BY id DESC LIMIT %d OFFSET %d',
-				Schema::table(),
-				$direction,
-				$direction,
-				$status,
-				$status,
-				$limit,
-				( $page - 1 ) * $limit
-			),
-			ARRAY_A
-		);
+		$offset               = ( $page - 1 ) * $limit;
+		list( $total, $rows ) = $this->query_page( $direction, $status, $limit, $offset );
 
 		if ( null === $total || ! is_array( $rows ) || '' !== $wpdb->last_error ) {
 			return self::unavailable();
 		}
 		return array(
-			'items'      => array_values( array_map( static fn( array $row ): array => self::public_record( self::record( $row ) ), $rows ) ),
+			'items'      => array_map( static fn( array $row ): array => self::public_record( self::record( $row ) ), $rows ),
 			'pagination' => array(
 				'page'        => $page,
 				'per_page'    => $limit,
@@ -161,6 +147,46 @@ final class Event_Store {
 				'total_pages' => (int) ceil( (int) $total / $limit ),
 			),
 		);
+	}
+
+	/**
+	 * Execute the matching filtered COUNT/SELECT queries so MySQL can use table indexes directly.
+	 *
+	 * @return array{0: string|null, 1: list<array<string, mixed>>|null}
+	 */
+	private function query_page( string $direction, string $status, int $limit, int $offset ): array {
+		global $wpdb;
+
+		$table = Schema::table();
+		if ( '' !== $direction && '' !== $status ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$total = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE direction = %s AND status = %s', $table, $direction, $status ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE direction = %s AND status = %s ORDER BY id DESC LIMIT %d OFFSET %d', $table, $direction, $status, $limit, $offset ), ARRAY_A );
+			return array( $total, is_array( $rows ) ? array_values( $rows ) : null );
+		}
+
+		if ( '' !== $direction ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$total = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE direction = %s', $table, $direction ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE direction = %s ORDER BY id DESC LIMIT %d OFFSET %d', $table, $direction, $limit, $offset ), ARRAY_A );
+			return array( $total, is_array( $rows ) ? array_values( $rows ) : null );
+		}
+
+		if ( '' !== $status ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$total = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE status = %s', $table, $status ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status = %s ORDER BY id DESC LIMIT %d OFFSET %d', $table, $status, $limit, $offset ), ARRAY_A );
+			return array( $total, is_array( $rows ) ? array_values( $rows ) : null );
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$total = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY id DESC LIMIT %d OFFSET %d', $table, $limit, $offset ), ARRAY_A );
+		return array( $total, is_array( $rows ) ? array_values( $rows ) : null );
 	}
 
 	public function cleanup( ?int $now = null ): void {

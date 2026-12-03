@@ -41,6 +41,9 @@ final class Plugin {
 		add_filter( 'rest_pre_dispatch', array( $rest, 'authenticate_raw_webhook' ), 0, 3 );
 		add_action( 'rest_api_init', array( $rest, 'register_routes' ) );
 		add_action( 'rest_api_init', array( $admin, 'register_routes' ) );
+		add_action( 'user_register', array( $sync, 'schedule_user_sync' ), 20, 1 );
+		add_action( 'profile_update', array( $sync, 'schedule_user_sync' ), 20, 1 );
+		add_action( Schema::ASYNC_SYNC_CRON, array( $sync, 'run_scheduled_sync' ), 10, 1 );
 		add_action( Schema::CRON, array( $events, 'cleanup' ) );
 		( new Admin_Page( $file ) )->hooks();
 	}

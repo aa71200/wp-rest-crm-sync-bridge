@@ -37,7 +37,7 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      COMPOSER_ROOT_VERSION: 1.1.0
+      COMPOSER_ROOT_VERSION: 1.2.0
       WPRB_TEST_SUITE: /tmp/wprb/wordpress-develop/tests/phpunit
       WPRB_TEST_CORE: /tmp/wprb/wordpress
       WPRB_TEST_DB: wprb_tests

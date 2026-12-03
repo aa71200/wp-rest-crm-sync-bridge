@@ -11,11 +11,12 @@ namespace CodexaWP\RestCrmBridge;
 
 final class Schema {
 
-	public const VERSION_OPTION = 'wprb_db_version';
-	public const LEGACY_UNTIL   = 'wprb_legacy_dedupe_until';
-	public const CRON           = 'wprb_clean_sync_events';
-	private const VERSION       = '1';
-	private const TABLE_MARKER  = 'WP REST CRM Sync Bridge event ledger';
+	public const VERSION_OPTION  = 'wprb_db_version';
+	public const LEGACY_UNTIL    = 'wprb_legacy_dedupe_until';
+	public const CRON            = 'wprb_clean_sync_events';
+	public const ASYNC_SYNC_CRON = 'wprb_async_user_sync';
+	private const VERSION        = '1';
+	private const TABLE_MARKER   = 'WP REST CRM Sync Bridge event ledger';
 
 	public static function table(): string {
 		global $wpdb;
@@ -127,6 +128,7 @@ final class Schema {
 
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( self::CRON );
+		wp_unschedule_hook( self::ASYNC_SYNC_CRON );
 	}
 
 	public static function uninstall(): void {

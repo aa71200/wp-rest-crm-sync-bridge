@@ -12,20 +12,20 @@ The upgrade imports the exact hostname of an existing eligible HTTPS endpoint in
 
 | Method and route | Use |
 | --- | --- |
-| `POST /codexawp-crm/v1/webhook/contact` | Signed JSON contact event |
-| `POST /codexawp-crm/v1/sync/user/{id}` | Send a WordPress user to the CRM |
+| `POST /crm-sync/v1/webhook/contact` | Signed JSON contact event |
+| `POST /crm-sync/v1/sync/user/{id}` | Send a WordPress user to the CRM |
 | `GET /crm-sync/v1/events` | List events using `direction`, `status`, `page` and `per_page` |
 | `POST /crm-sync/v1/events/{id}/retry` | Retry a failed outbound event by its log row ID |
 | `GET /crm-sync/v1/users?search=…` | Search existing WordPress users |
 | `GET /crm-sync/v1/settings` and `POST /crm-sync/v1/settings` | Read public configuration fields and save changes |
 
-Routes are relative to the WordPress REST root. Administrator routes require `manage_options` and normal WordPress REST authentication. The webhook uses `X-WPRB-Timestamp` and a hexadecimal `X-WPRB-Signature` computed with HMAC-SHA256 over `timestamp.raw_body`. The signed JSON object contains `event_id`, `email` and `status`, with optional `tags`. Valid statuses are `lead`, `qualified`, `customer` and `inactive`. Use opaque event IDs. WordPress accepts the event with HTTP `202` when the email does not match an existing user.
+Routes are relative to the WordPress REST root. Administrator routes require `manage_options` and normal WordPress REST authentication. The webhook uses `X-WPRB-Timestamp` and a hexadecimal `X-WPRB-Signature` computed with HMAC-SHA256 over `timestamp.raw_body`. The signed JSON object contains `event_id`, `email` and `status`, with optional `tags`. Valid statuses are `lead`, `qualified`, `customer` and `inactive`. Opaque event IDs are preserved, and readable CRM tags keep case and single spaces after HTML stripping. WordPress accepts the event with HTTP `202` when the email does not match an existing user.
 
 ## Security and delivery behavior
 
 The webhook checks its signature over the original bytes before WordPress validates JSON. The replay window defaults to 300 seconds. An InnoDB unique key claims each event before contact data is updated. Duplicate webhook deliveries acknowledge the same ID without applying it again. For the first day after an upgrade, existing deduplication markers are respected while new claims are written to the ledger.
 
-Outbound contact sync uses the original contact payload and `Idempotency-Key` contract. The client requires an exact allowed HTTPS hostname on port 443, rejects private or reserved DNS results, and pins a direct TLS-verified cURL connection to a validated public IPv4 address. Redirects are disabled. The `wprb_allow_crm_endpoint` filter can veto destinations. Proxy-only, IPv6-only and non-cURL egress configurations are outside the supported transport.
+Each outbound contact sync generates a per-event UUID `Idempotency-Key` stored on the event row so manual retries resend the same key while later state transitions or bounce-backs issue fresh keys. Stored `webhook_secret` and `api_token` values can be rotated or explicitly cleared when not locked via constants, and defining `WPRB_CRM_ENDPOINT` locks only the endpoint field without blocking other setting updates. An opt-in **Auto-sync on user profile update** setting schedules asynchronous WP-Cron outbound pushes (`wprb_async_user_sync`) on `user_register` and `profile_update`. The HTTP client requires an exact allowed HTTPS hostname on port 443, rejects private or reserved DNS results, and pins a direct TLS-verified cURL connection to a validated public IPv4 address. Redirects are disabled. The `wprb_allow_crm_endpoint` filter can veto destinations. Proxy-only, IPv6-only and non-cURL egress configurations are outside the supported transport.
 
 The log records event IDs, user IDs, destination hostnames, attempt counters, HTTP status and redacted outcomes. Failed outbound retries rebuild the payload and compare its fingerprint with the first attempt. Edits to the contact or destination require a new sync. Retry resends the original key and depends on the CRM honoring it when delivery is uncertain. A process interrupted between contact writes and completion can leave a partial update. The ledger prevents the same inbound event from being applied again.
 

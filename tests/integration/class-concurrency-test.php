@@ -114,4 +114,70 @@ final class Concurrency_Test extends TestCase {
 		self::assertIsArray( $result, (string) $out . (string) $stderr );
 		return $result;
 	}
+
+	public function test_constant_locked_endpoint_allows_saving_unrelated_settings(): void {
+		global $wpdb;
+		$wpdb->query( 'SET autocommit = 1' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- The worker process must read and update committed options without transaction contention.
+		$code   = <<<'PHP'
+<?php
+define( 'WPRB_CRM_ENDPOINT', 'https://locked.example.test/webhook' );
+$tests_dir = getcwd();
+require $tests_dir . '/wordpress-config.php';
+require ABSPATH . 'wp-settings.php';
+$plugin = dirname( $tests_dir ) . '/wp-rest-crm-sync-bridge.php';
+require $plugin;
+$previous = get_option( \CodexaWP\RestCrmBridge\Settings::OPTION );
+try {
+	update_option( \CodexaWP\RestCrmBridge\Settings::OPTION, array( 'allowed_hosts' => array( 'other.example.test' ) ), false );
+	$saved    = \CodexaWP\RestCrmBridge\Settings::save( array( 'retention_days' => 21, 'auto_sync_on_update' => true ) );
+	$rejected = \CodexaWP\RestCrmBridge\Settings::save( array( 'endpoint' => 'https://other.example.test/v1' ) );
+	echo "\nJSON:" . wp_json_encode(
+		array(
+			'saved'          => $saved,
+			'retention_days' => \CodexaWP\RestCrmBridge\Settings::retention_days(),
+			'rejected_code'  => is_wp_error( $rejected ) ? $rejected->get_error_code() : '',
+			'rejected_field' => is_wp_error( $rejected ) ? ( $rejected->get_error_data()['field'] ?? '' ) : '',
+		)
+	) . "\n";
+} finally {
+	if ( false === $previous ) {
+		delete_option( \CodexaWP\RestCrmBridge\Settings::OPTION );
+	} else {
+		update_option( \CodexaWP\RestCrmBridge\Settings::OPTION, $previous, false );
+	}
+}
+PHP;
+		$script = wp_tempnam( 'wprb-locked-' );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		self::assertNotFalse( file_put_contents( $script, $code ) );
+		try {
+			$process = proc_open(
+				array( PHP_BINARY, $script ),
+				array(
+					0 => array( 'pipe', 'r' ),
+					1 => array( 'pipe', 'w' ),
+					2 => array( 'pipe', 'w' ),
+				),
+				$pipes,
+				dirname( __DIR__ )
+			);
+			self::assertIsResource( $process );
+			fclose( $pipes[0] );
+			$stdout = stream_get_contents( $pipes[1] );
+			$stderr = stream_get_contents( $pipes[2] );
+			fclose( $pipes[1] );
+			fclose( $pipes[2] );
+			$code_exit = proc_close( $process );
+			self::assertSame( 0, $code_exit, (string) $stderr );
+			self::assertSame( 1, preg_match( '/^JSON:(\{.*\})$/m', (string) $stdout, $match ), 'stdout=' . (string) $stdout . ' stderr=' . (string) $stderr );
+			$decoded = json_decode( $match[1], true );
+			self::assertIsArray( $decoded );
+			self::assertTrue( $decoded['saved'] );
+			self::assertSame( 21, $decoded['retention_days'] );
+			self::assertSame( 'wprb_invalid_settings', $decoded['rejected_code'] );
+			self::assertSame( 'endpoint', $decoded['rejected_field'] );
+		} finally {
+			wp_delete_file( $script );
+		}
+	}
 }

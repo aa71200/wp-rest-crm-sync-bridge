@@ -55,11 +55,11 @@ final class Sync_Test extends WP_UnitTestCase {
 	public function test_repeated_delivery_and_legacy_tombstone(): void {
 		$id    = self::factory()->user->create( array( 'user_email' => 'contact@example.test' ) );
 		$now   = (string) time();
-		$body  = "{\n \"event_id\": \"evt_first\", \"email\":\"contact@example.test\", \"status\":\"qualified\", \"tags\":[\"VIP Tier\",\"viptier\"]\n}";
+		$body  = "{\n \"event_id\": \"evt_first\", \"email\":\"contact@example.test\", \"status\":\"qualified\", \"tags\":[\"<b>VIP</b>   Tier  \",\"VIP Tier\",\"viptier\"]\n}";
 		$valid = $this->webhook( $body, $now );
 		self::assertSame( 200, $valid->get_status() );
 		self::assertTrue( $valid->get_data()['processed'] );
-		self::assertSame( array( 'viptier' ), get_user_meta( $id, '_wprb_crm_tags', true ) );
+		self::assertSame( array( 'VIP Tier', 'viptier' ), get_user_meta( $id, '_wprb_crm_tags', true ) );
 		self::assertSame( 'qualified', get_user_meta( $id, '_wprb_crm_status', true ) );
 		self::assertTrue( $this->webhook( $body, $now )->get_data()['duplicate'] );
 		self::assertTrue( $this->webhook( str_replace( 'qualified', 'inactive', $body ), $now )->get_data()['duplicate'] );
@@ -214,6 +214,146 @@ final class Sync_Test extends WP_UnitTestCase {
 			self::assertSame( 1, $ready );
 		} finally {
 			remove_action( 'requests-curl.before_send', $verify, PHP_INT_MAX ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
+		}
+	}
+
+	public function test_unified_namespace_bounce_back_keys_secret_clear_filtering_and_async_sync(): void {
+		self::assertSame( 'crm-sync/v1', Rest_Controller::NAMESPACE );
+		self::assertSame( '/crm-sync/v1/webhook/contact', Rest_Controller::WEBHOOK );
+
+		$user_id  = self::factory()->user->create(
+			array(
+				'user_email'   => 'bounce@example.test',
+				'display_name' => 'Bounce Contact',
+			)
+		);
+		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+
+		update_option( 'wprb_crm_api_key', 'legacy-api-key' );
+		update_option(
+			Settings::OPTION,
+			array(
+				'endpoint'      => 'https://crm.example.test/contact',
+				'allowed_hosts' => array( 'crm.example.test' ),
+				'api_token'     => 'stored-token-value',
+			)
+		);
+
+		$requests = array();
+		$trap     = static function ( $pre, $args, $url ) use ( &$requests ) {
+			$requests[] = array( $url, $args );
+			return array(
+				'response' => array(
+					'code'    => 200,
+					'message' => '',
+				),
+				'body'     => '{}',
+			);
+		};
+		add_filter( 'pre_http_request', $trap, 10, 3 );
+		try {
+			$sync = new Contact_Sync( new Event_Store(), new CRM_Client( new Endpoint_Policy( static fn(): array => array( '93.184.216.34' ) ) ) );
+
+			// Bounce-back status change (lead -> qualified -> lead) must emit three distinct Idempotency-Keys.
+			update_user_meta( $user_id, '_wprb_crm_status', 'lead' );
+			self::assertSame( 200, $sync->send( $user_id )->get_status() );
+			update_user_meta( $user_id, '_wprb_crm_status', 'qualified' );
+			self::assertSame( 200, $sync->send( $user_id )->get_status() );
+			update_user_meta( $user_id, '_wprb_crm_status', 'lead' );
+			self::assertSame( 200, $sync->send( $user_id )->get_status() );
+
+			$keys = array(
+				$requests[0][1]['headers']['Idempotency-Key'],
+				$requests[1][1]['headers']['Idempotency-Key'],
+				$requests[2][1]['headers']['Idempotency-Key'],
+			);
+			self::assertCount( 3, array_unique( $keys ) );
+
+			// Clearing credentials clears both option and legacy fallback.
+			wp_set_current_user( $admin_id );
+			$clear_req = new WP_REST_Request( 'POST', '/crm-sync/v1/settings' );
+			$clear_req->set_header( 'Content-Type', 'application/json' );
+			$clear_req->set_body(
+				wp_json_encode(
+					array(
+						'clear_api_token'      => true,
+						'clear_webhook_secret' => true,
+						'auto_sync_on_update'  => true,
+					)
+				)
+			);
+			$clear_res = rest_do_request( $clear_req );
+			self::assertSame( 200, $clear_res->get_status() );
+			self::assertFalse( $clear_res->get_data()['credentials']['api_token']['configured'] );
+			self::assertFalse( $clear_res->get_data()['credentials']['webhook_secret']['configured'] );
+			self::assertTrue( $clear_res->get_data()['auto_sync_on_update'] );
+			self::assertSame( '', Settings::value( 'api_token' ) );
+			self::assertSame( '', Settings::value( 'webhook_secret' ) );
+
+			// Filtered Event_Store queries return exact direction/status subsets.
+			$store = new Event_Store();
+			$claim = $store->claim( 'i:filter-check-' . wp_generate_uuid4(), 'inbound', $user_id, 'crm-webhook' );
+			$store->finish( $claim['event']['id'], $claim['event']['attempt_token'], 'processed', $user_id, 200, 'lead' );
+			$in_only  = $store->page( 'inbound', 'processed', 1, 50 );
+			$out_only = $store->page( 'outbound', 'processed', 1, 50 );
+			self::assertNotEmpty( $in_only['items'] );
+			self::assertNotEmpty( $out_only['items'] );
+			foreach ( $in_only['items'] as $row ) {
+				self::assertSame( 'inbound', $row['direction'] );
+				self::assertSame( 'processed', $row['status'] );
+			}
+			foreach ( $out_only['items'] as $row ) {
+				self::assertSame( 'outbound', $row['direction'] );
+				self::assertSame( 'processed', $row['status'] );
+			}
+
+			// Opt-in async sync schedules a single WP-Cron push only when auto_sync_on_update is enabled.
+			wp_unschedule_hook( Schema::ASYNC_SYNC_CRON );
+			Settings::save( array( 'auto_sync_on_update' => false ) );
+			wp_update_user(
+				array(
+					'ID'           => $user_id,
+					'display_name' => 'No Auto Sync',
+				)
+			);
+			self::assertFalse( wp_next_scheduled( Schema::ASYNC_SYNC_CRON, array( $user_id ) ) );
+
+			Settings::save( array( 'auto_sync_on_update' => true ) );
+			wp_update_user(
+				array(
+					'ID'           => $user_id,
+					'display_name' => 'Async Triggered',
+				)
+			);
+			self::assertIsInt( wp_next_scheduled( Schema::ASYNC_SYNC_CRON, array( $user_id ) ) );
+
+			// Clear allowed_hosts directly so live Endpoint_Policy rejects immediately without DNS stalls.
+			update_option(
+				Settings::OPTION,
+				array(
+					'endpoint'            => 'https://crm.example.test/contact',
+					'allowed_hosts'       => array(),
+					'api_token'           => 'stored-token-value',
+					'auto_sync_on_update' => true,
+				),
+				false
+			);
+
+			// Unified REST sync route resolves crm-sync/v1 while legacy codexawp-crm/v1 returns 404.
+			$legacy_route = rest_do_request( new WP_REST_Request( 'POST', '/codexawp-crm/v1/sync/user/' . $user_id ) );
+			self::assertSame( 404, $legacy_route->get_status() );
+			$unified_route = rest_do_request( new WP_REST_Request( 'POST', '/crm-sync/v1/sync/user/' . $user_id ) );
+			self::assertSame( 400, $unified_route->get_status() );
+			self::assertSame( 'wprb_destination_denied', $unified_route->get_data()['code'] );
+
+			// Scheduled WP-Cron hook invokes Contact_Sync::send() and records an outbound attempt.
+			$before_events = $store->page( 'outbound', '', 1, 50 )['pagination']['total'];
+			do_action( Schema::ASYNC_SYNC_CRON, $user_id ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Literal plugin hook constant.
+			self::assertSame( $before_events + 1, $store->page( 'outbound', '', 1, 50 )['pagination']['total'] );
+		} finally {
+			wp_set_current_user( 0 );
+			wp_unschedule_hook( Schema::ASYNC_SYNC_CRON );
+			remove_filter( 'pre_http_request', $trap, 10 );
 		}
 	}
 

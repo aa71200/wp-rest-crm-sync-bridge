@@ -58,3 +58,7 @@
 #wprb-admin .components-notice {
 	margin: 0 0 1rem;
 }
+
+#wprb-admin .wprb-credential {
+	margin-block-end: 1rem;
+}

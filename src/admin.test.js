@@ -15,6 +15,7 @@ const saved = {
 	replay_window: 300,
 	retention_days: 30,
 	delete_on_uninstall: false,
+	auto_sync_on_update: false,
 	credentials: {
 		webhook_secret: { configured: true, locked: false },
 		api_token: { configured: true, locked: false },
@@ -46,7 +47,7 @@ test('settings go through the admin route and clear write-only fields after savi
 		path: '/crm-sync/v1/settings', method: 'POST',
 		data: {
 			endpoint: saved.endpoint, allowed_hosts: saved.allowed_hosts, retention_days: 14, replay_window: 300,
-			delete_on_uninstall: false, webhook_secret: 'fake-new-webhook-secret-for-tests',
+			delete_on_uninstall: false, auto_sync_on_update: false, webhook_secret: 'fake-new-webhook-secret-for-tests',
 		},
 	});
 	expect(screen.getByLabelText(/New webhook secret/).value).toBe('');
@@ -98,5 +99,26 @@ test('manual search selects a WordPress user and shows the result of a send', as
 	fireEvent.change(await screen.findByLabelText('User to sync'), { target: { value: '42' } });
 	fireEvent.click(screen.getByRole('button', { name: 'Sync selected user' }));
 	await within(container).findByText('Contact sent. The CRM returned HTTP 204.');
-	expect(apiFetch).toHaveBeenLastCalledWith({ path: '/codexawp-crm/v1/sync/user/42', method: 'POST' });
-})
+	expect(apiFetch).toHaveBeenLastCalledWith({ path: '/crm-sync/v1/sync/user/42', method: 'POST' });
+});
+
+test('settings support clearing stored secrets and toggling auto-sync', async () => {
+	const cleared = {
+		...saved,
+		auto_sync_on_update: true,
+		credentials: { webhook_secret: { configured: false, locked: false }, api_token: { configured: true, locked: false } },
+	};
+	apiFetch.mockResolvedValueOnce(saved).mockResolvedValueOnce(cleared);
+	const { container } = render(<Settings />);
+	fireEvent.click(await screen.findByRole('button', { name: 'Clear webhook secret' }));
+	fireEvent.click(screen.getByLabelText('Auto-sync on user profile update'));
+	fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+	await within(container).findByText('Settings saved.');
+	expect(apiFetch).toHaveBeenLastCalledWith({
+		path: '/crm-sync/v1/settings', method: 'POST',
+		data: {
+			endpoint: saved.endpoint, allowed_hosts: saved.allowed_hosts, retention_days: 30, replay_window: 300,
+			delete_on_uninstall: false, auto_sync_on_update: true, clear_webhook_secret: true,
+		},
+	});
+});

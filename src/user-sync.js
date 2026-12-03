@@ -44,7 +44,7 @@ export default function UserSync() {
 		setSending(true);
 		setNotice(null);
 		try {
-			const result = await apiFetch({ path: '/codexawp-crm/v1/sync/user/' + selected, method: 'POST' });
+			const result = await apiFetch({ path: '/crm-sync/v1/sync/user/' + selected, method: 'POST' });
 			setNotice({ status: 'success', text: sprintf(
 				/* translators: %d: CRM HTTP status code. */
 				__('Contact sent. The CRM returned HTTP %d.', 'wp-rest-crm-sync-bridge'), result.upstream_code

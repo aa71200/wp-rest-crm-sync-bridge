@@ -18,7 +18,7 @@ use WP_REST_Server;
 
 final class Rest_Controller extends WP_REST_Controller {
 
-	public const NAMESPACE         = 'codexawp-crm/v1';
+	public const NAMESPACE         = 'crm-sync/v1';
 	public const WEBHOOK           = '/' . self::NAMESPACE . '/webhook/contact';
 	private const ALLOWED_STATUSES = array( 'lead', 'qualified', 'customer', 'inactive' );
 
@@ -131,8 +131,25 @@ final class Rest_Controller extends WP_REST_Controller {
 				return self::invalid_field( 'tags' );
 			}
 		}
-		$clean = array_values( array_unique( array_filter( array_map( 'sanitize_key', $tags ), static fn( string $tag ): bool => '' !== $tag ) ) );
+		$clean = self::sanitize_tags( $tags );
 		return $this->sync->receive( $event_id, $email, $data['status'], $clean );
+	}
+
+	/**
+	 * @param list<string> $tags Raw webhook tag strings.
+	 * @return list<string>
+	 */
+	private static function sanitize_tags( array $tags ): array {
+		$clean = array();
+		foreach ( $tags as $tag ) {
+			$sanitized  = trim( sanitize_text_field( $tag ) );
+			$normalized = preg_replace( '/\s+/u', ' ', $sanitized );
+			$value      = is_string( $normalized ) ? $normalized : $sanitized;
+			if ( '' !== $value ) {
+				$clean[ $value ] = $value;
+			}
+		}
+		return array_values( $clean );
 	}
 
 	public function handle_outbound_user_sync( WP_REST_Request $request ): WP_REST_Response|WP_Error {

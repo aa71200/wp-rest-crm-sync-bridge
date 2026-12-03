@@ -6,7 +6,14 @@ import { __ } from '@wordpress/i18n';
 const path = '/crm-sync/v1/settings';
 
 function toForm(data) {
-	return { ...data, allowed_hosts: data.allowed_hosts.join('\n'), webhook_secret: '', api_token: '' };
+	return {
+		...data,
+		allowed_hosts: data.allowed_hosts.join('\n'),
+		webhook_secret: '',
+		api_token: '',
+		clear_webhook_secret: false,
+		clear_api_token: false,
+	};
 }
 
 export default function Settings() {
@@ -50,10 +57,19 @@ export default function Settings() {
 			replay_window: Number(form.replay_window),
 			retention_days: Number(form.retention_days),
 			delete_on_uninstall: form.delete_on_uninstall,
+			auto_sync_on_update: Boolean(form.auto_sync_on_update),
 		};
 		if (!form.endpoint_locked) data.endpoint = form.endpoint;
-		if (form.webhook_secret) data.webhook_secret = form.webhook_secret;
-		if (form.api_token) data.api_token = form.api_token;
+		if (form.clear_webhook_secret) {
+			data.clear_webhook_secret = true;
+		} else if (form.webhook_secret) {
+			data.webhook_secret = form.webhook_secret;
+		}
+		if (form.clear_api_token) {
+			data.clear_api_token = true;
+		} else if (form.api_token) {
+			data.api_token = form.api_token;
+		}
 		try {
 			const response = await apiFetch({ path, method: 'POST', data });
 			setForm(toForm(response));
@@ -65,15 +81,24 @@ export default function Settings() {
 		}
 	}
 
-	function credential(field, label) {
+	function credential(field, label, clearLabel, keepLabel) {
 		const { configured, locked } = form.credentials[field];
+		const clearKey = 'clear_' + field;
+		const clearing = Boolean(form[clearKey]);
 		let help = configured
 			? __('Configured. Leave empty to keep the current value.', 'wp-rest-crm-sync-bridge')
 			: __('A value has not been configured.', 'wp-rest-crm-sync-bridge');
+		if (clearing) help = __('Will be removed when you save settings.', 'wp-rest-crm-sync-bridge');
 		if (locked) help = __('Managed in wp-config.php.', 'wp-rest-crm-sync-bridge');
 
-		return <TextControl label={label} help={help} type="password" autoComplete="new-password"
-			disabled={locked || saving} value={form[field]} onChange={(value) => change(field, value)} />;
+		return <div className="wprb-credential">
+			<TextControl label={label} help={help} type="password" autoComplete="new-password"
+				disabled={locked || saving || clearing} value={clearing ? '' : form[field]} onChange={(value) => change(field, value)} />
+			{configured && !locked && <Button variant="secondary" disabled={saving}
+				onClick={() => setForm((previous) => ({ ...previous, [clearKey]: !clearing, [field]: !clearing ? '' : previous[field] }))}>
+				{clearing ? keepLabel : clearLabel}
+			</Button>}
+		</div>;
 	}
 
 	return (
@@ -94,8 +119,8 @@ export default function Settings() {
 					<TextareaControl label={__('Allowed outbound hostnames', 'wp-rest-crm-sync-bridge')} value={form.allowed_hosts}
 						help={__('Use exact hostnames, one per line.', 'wp-rest-crm-sync-bridge')}
 						onChange={(value) => change('allowed_hosts', value)} />
-					{credential('webhook_secret', __('New webhook secret', 'wp-rest-crm-sync-bridge'))}
-					{credential('api_token', __('New CRM API token', 'wp-rest-crm-sync-bridge'))}
+					{credential('webhook_secret', __('New webhook secret', 'wp-rest-crm-sync-bridge'), __('Clear webhook secret', 'wp-rest-crm-sync-bridge'), __('Keep webhook secret', 'wp-rest-crm-sync-bridge'))}
+					{credential('api_token', __('New CRM API token', 'wp-rest-crm-sync-bridge'), __('Clear CRM API token', 'wp-rest-crm-sync-bridge'), __('Keep CRM API token', 'wp-rest-crm-sync-bridge'))}
 					<div className="wprb-filters">
 						<TextControl label={__('Replay window (seconds)', 'wp-rest-crm-sync-bridge')} type="number"
 							min="60" max="3600" required value={String(form.replay_window)}
@@ -104,6 +129,8 @@ export default function Settings() {
 							min="1" max="365" required value={String(form.retention_days)}
 							onChange={(value) => change('retention_days', value)} />
 					</div>
+					<ToggleControl label={__('Auto-sync on user profile update', 'wp-rest-crm-sync-bridge')}
+						checked={Boolean(form.auto_sync_on_update)} onChange={(value) => change('auto_sync_on_update', value)} />
 					<ToggleControl label={__('Delete the event table on uninstall', 'wp-rest-crm-sync-bridge')}
 						checked={form.delete_on_uninstall} onChange={(value) => change('delete_on_uninstall', value)} />
 					<Button variant="primary" type="submit" isBusy={saving}>{__('Save settings', 'wp-rest-crm-sync-bridge')}</Button>

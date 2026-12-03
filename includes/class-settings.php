@@ -26,6 +26,12 @@ final class Settings {
 		'replay_window'       => 300,
 		'retention_days'      => 30,
 		'delete_on_uninstall' => false,
+		'auto_sync_on_update' => false,
+	);
+
+	private const CLEAR_FLAGS = array(
+		'clear_webhook_secret' => 'webhook_secret',
+		'clear_api_token'      => 'api_token',
 	);
 
 	/** @return array<string, mixed> */
@@ -88,6 +94,10 @@ final class Settings {
 		return true === ( self::stored()['delete_on_uninstall'] ?? false );
 	}
 
+	public static function auto_sync_enabled(): bool {
+		return true === ( self::stored()['auto_sync_on_update'] ?? false );
+	}
+
 	/** @return array<string, mixed> */
 	public static function public_view(): array {
 		$endpoint = self::value( 'endpoint' );
@@ -101,6 +111,7 @@ final class Settings {
 			'replay_window'       => self::replay_window(),
 			'retention_days'      => self::retention_days(),
 			'delete_on_uninstall' => self::delete_requested(),
+			'auto_sync_on_update' => self::auto_sync_enabled(),
 			'credentials'         => array(
 				'webhook_secret' => self::credential_status( 'webhook_secret' ),
 				'api_token'      => self::credential_status( 'api_token' ),
@@ -119,7 +130,7 @@ final class Settings {
 	/** @param array<string, mixed> $input JSON settings fields. */
 	public static function save( array $input ): bool|WP_Error {
 		$settings = self::stored() + self::DEFAULTS;
-		$known    = array_merge( array_keys( self::DEFAULTS ), array_keys( self::LEGACY ) );
+		$known    = array_merge( array_keys( self::DEFAULTS ), array_keys( self::LEGACY ), array_keys( self::CLEAR_FLAGS ) );
 		if ( array_diff( array_keys( $input ), $known ) ) {
 			return self::invalid( 'settings' );
 		}
@@ -137,11 +148,13 @@ final class Settings {
 			}
 		}
 
-		if ( array_key_exists( 'delete_on_uninstall', $input ) ) {
-			if ( ! is_bool( $input['delete_on_uninstall'] ) ) {
-				return self::invalid( 'delete_on_uninstall' );
+		foreach ( array( 'delete_on_uninstall', 'auto_sync_on_update' ) as $flag ) {
+			if ( array_key_exists( $flag, $input ) ) {
+				if ( ! is_bool( $input[ $flag ] ) ) {
+					return self::invalid( $flag );
+				}
+				$settings[ $flag ] = $input[ $flag ];
 			}
-			$settings['delete_on_uninstall'] = $input['delete_on_uninstall'];
 		}
 
 		if ( array_key_exists( 'allowed_hosts', $input ) ) {
@@ -173,9 +186,28 @@ final class Settings {
 			$settings['endpoint'] = $target['url'] ?? '';
 		}
 
-		$target = Endpoint_Policy::parse( $endpoint );
-		if ( null !== $target && ! in_array( $target['host'], $settings['allowed_hosts'], true ) ) {
-			return self::invalid( 'allowed_hosts' );
+		if ( ! self::locked( 'endpoint' ) ) {
+			$target = Endpoint_Policy::parse( $endpoint );
+			if ( null !== $target && ! in_array( $target['host'], $settings['allowed_hosts'], true ) ) {
+				return self::invalid( 'allowed_hosts' );
+			}
+		}
+
+		$cleared_legacy = array();
+		foreach ( self::CLEAR_FLAGS as $flag => $key ) {
+			if ( ! array_key_exists( $flag, $input ) ) {
+				continue;
+			}
+			if ( ! is_bool( $input[ $flag ] ) ) {
+				return self::invalid( $flag );
+			}
+			if ( $input[ $flag ] ) {
+				if ( self::locked( $key ) || ( array_key_exists( $key, $input ) && '' !== $input[ $key ] ) ) {
+					return self::invalid( $key );
+				}
+				unset( $settings[ $key ] );
+				$cleared_legacy[] = self::LEGACY[ $key ][1];
+			}
 		}
 
 		foreach ( array(
@@ -197,6 +229,9 @@ final class Settings {
 		$saved   = self::stored();
 		if ( ! $updated && $settings !== $saved ) {
 			return new WP_Error( 'wprb_settings_write', __( 'The settings could not be saved.', 'wp-rest-crm-sync-bridge' ), array( 'status' => 503 ) );
+		}
+		foreach ( $cleared_legacy as $legacy_option ) {
+			delete_option( $legacy_option );
 		}
 		return true;
 	}

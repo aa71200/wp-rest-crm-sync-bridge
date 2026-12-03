@@ -24,7 +24,7 @@ final class Admin_Controller extends WP_REST_Controller {
 	private Contact_Sync $sync;
 
 	public function __construct( Auth_Verifier $auth, Event_Store $events, Contact_Sync $sync ) {
-		$this->namespace = 'crm-sync/v1';
+		$this->namespace = Rest_Controller::NAMESPACE;
 		$this->auth      = $auth;
 		$this->events    = $events;
 		$this->sync      = $sync;
