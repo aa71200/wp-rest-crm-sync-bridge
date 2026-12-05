@@ -1,5 +1,7 @@
 # WP REST CRM Sync Bridge
 
+[![CRM Sync Bridge checks](https://github.com/aa71200/wp-rest-crm-sync-bridge/actions/workflows/checks.yml/badge.svg)](https://github.com/aa71200/wp-rest-crm-sync-bridge/actions/workflows/checks.yml)
+
 Map signed CRM contact events to existing WordPress users and send WordPress contacts back to the CRM. Administrators can inspect delivery history, retry a failed outbound event, and change connection settings under **Tools → CRM Sync Bridge**.
 
 ## Install or upgrade
