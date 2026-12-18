@@ -2,7 +2,7 @@
 
 [![CRM Sync Bridge checks](https://github.com/aa71200/wp-rest-crm-sync-bridge/actions/workflows/checks.yml/badge.svg)](https://github.com/aa71200/wp-rest-crm-sync-bridge/actions/workflows/checks.yml)
 
-Two-way REST & webhook integration between WordPress users and an external CRM, paired with a React delivery log under **Tools → CRM Sync Bridge** so admins can inspect failures and retry outbound syncs without touching the database.
+Two-way REST & webhook integration between WordPress users and an external CRM, paired with a React delivery log under **Tools > CRM Sync Bridge** so admins can inspect failures and retry outbound syncs without touching the database.
 
 ## How it works
 
@@ -53,7 +53,7 @@ curl -X POST "https://example.com/wp-json/crm-sync/v1/webhook/contact" \
 ## Configuration & setup
 
 1. Upload the release ZIP and activate on single-site WordPress `6.4+` with PHP `8.0+`.
-2. Configure endpoint, allowlisted hostnames, and secrets under **Tools → CRM Sync Bridge**, or lock them via `wp-config.php` constants:
+2. Configure endpoint, allowlisted hostnames, and secrets under **Tools > CRM Sync Bridge**, or lock them via `wp-config.php` constants:
    - `WPRB_CRM_ENDPOINT`
    - `WPRB_CRM_API_KEY`
    - `WPRB_WEBHOOK_SECRET`
